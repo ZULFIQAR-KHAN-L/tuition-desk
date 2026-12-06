@@ -61,3 +61,4 @@ Open `http://localhost:8000`. Keep the server running while using the site. Stop
 - Parent/guardian access to linked children's records
 
 Announcements are in-app only; email, SMS, and push delivery are not included. Online payment collection is not included; staff record real payments separately and can manually set a monthly paid/unpaid status.
+GitHub Pages publishes from main / root.
