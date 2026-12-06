@@ -1,41 +1,36 @@
 # Tuition Desk
 
-Tuition Desk is a staff-only website for one tuition centre. Staff can enroll students, set subjects and monthly rates, record attendance, and track fee payments. It uses Supabase to save records online so authorized staff can access them from different devices.
-
-It does not currently have student/parent logins, grades, or online payment processing.
+Tuition Desk is a staff dashboard and a parent/guardian portal for one tuition centre. Staff can manage students, attendance, subjects, assessments, announcements, and fee status. Parents can see records only for children linked to their account.
 
 ## Set up Supabase
 
-### 1. Create the database tables
+### 1. Update the database and access rules
 
-1. Sign in to your Supabase account and open the project for this tuition centre.
-2. In the project, open **SQL Editor** and choose **New query**.
-3. Open `supabase-schema.sql` from this folder, copy all its contents into the SQL Editor, and click **Run**.
-4. The script creates any missing tables and replaces row-level security policies on these seven app tables with staff-only policies. It does not delete table rows. If Supabase reports an error, stop and resolve it before allowing new registrations.
+1. Open the correct Supabase project and go to **SQL Editor → New query**.
+2. Copy all of `supabase-schema.sql` into the editor and click **Run**.
+3. This creates or updates the account, assessment, announcement, and monthly fee-status tables, installs the CNIC matching function, and applies staff/parent row-level security rules. It does not delete existing table rows. Run the entire script before publishing the updated frontend.
 
-### 2. Make sure your administrator account is approved
+### 2. Make sure the staff administrator is approved
 
-1. In Supabase, open **Authentication → Users** and find the account you will use as centre administrator. Create it there if needed.
-2. Copy that user's **UID**.
-3. Open **SQL Editor → New query** and run this, replacing the example text with the copied UID:
+Staff accounts must be created in Supabase **Authentication → Users** and added to `public.staff`. To add an existing staff user, copy their Auth **UID** and run:
 
-   ```sql
-   insert into public.staff (user_id)
-   values ('PASTE-THE-AUTH-USER-UID-HERE')
-   on conflict (user_id) do nothing;
-   ```
+```sql
+insert into public.staff (user_id)
+values ('PASTE-STAFF-USER-UID-HERE')
+on conflict (user_id) do nothing;
+```
 
-Every user in `public.staff` can access all records for this centre. Only approve trusted staff.
+Only trusted staff should be added. Staff accounts can manage the centre's records and link parent accounts to students.
 
-### 3. Allow website registration
+### 3. Configure parent registration
 
-1. In Supabase, make sure the **Email** sign-in provider is enabled and new user sign-ups are allowed.
-2. If email confirmation is enabled, set your deployed website address as the Supabase **Site URL** and add it to **Redirect URLs** under Authentication URL settings.
-3. Open the website. New staff can choose **Create an account** and register with email and password.
-4. To approve a new account, find its user in **Authentication → Users**, copy its UID, and add it to `public.staff` using the SQL above.
-5. After approval (and email confirmation, if enabled), the staff member can sign in. The website blocks access until the UID is added to `public.staff`.
+1. In Supabase, make sure the **Email** sign-in provider and new sign-ups are enabled.
+2. Set the deployed website address as the Supabase **Site URL** and add it under **Redirect URLs** in **Authentication → URL Configuration**. This is needed for email confirmation links.
+3. Parent/guardian sign-up asks for a CNIC. The database trigger creates a keyed HMAC in the restricted `private` schema, removes the raw value from Auth metadata, and links every student with the same guardian CNIC.
+4. Staff enter a guardian CNIC during student enrollment, or edit an existing student to add one. Older records without a CNIC can still be linked manually from the **Staff → Family access** section.
+5. A parent can sign in to see linked children's attendance, assessment results, published announcements, and monthly fee status. Row-level security prevents access to unlinked students.
 
-The Project URL and Supabase **publishable** key are configured in `app.js`, so users only see the email/password form. A publishable key is intended for browser use; database access must be protected by the row-level security policies in the schema. Never put a Supabase `secret` or `service_role` key in this website.
+Only keyed CNIC HMACs are stored in unexposed `private` tables; the HMAC key is generated once and must be retained for future matching. Raw CNICs are processed by database functions and removed from Auth metadata. Never add CNIC fields to public queries. The Project URL and Supabase **publishable** key are configured in `app.js`; keep row-level security enabled and never put a Supabase `secret` or `service_role` key in this website.
 
 ## Run locally
 
@@ -47,22 +42,22 @@ python -m http.server 8000
 
 Open `http://localhost:8000`. Keep the server running while using the site. Stop it with Ctrl+C.
 
-## Publish the website
+## Publish with GitHub Pages
 
-You can publish this static website using GitHub Pages:
-
-1. Upload the project files to a GitHub repository.
+1. Upload the project files to the repository, keeping `index.html`, `app.js`, `styles.css`, and the other project files together in the repository root.
 2. In GitHub, open **Settings → Pages**, choose **Deploy from a branch**, select the `main` branch and `/ (root)`, then save.
-3. In Supabase, open **Authentication → URL Configuration** and set the deployed website URL as the **Site URL**. Add the same URL under **Redirect URLs**.
-4. Open the published site and sign in or register.
+3. Set the published URL in Supabase **Authentication → URL Configuration** as the **Site URL** and add it under **Redirect URLs**.
+4. Wait for deployment, then open the Pages URL.
 
-The database remains private to signed-in staff. The website itself is public, but unauthenticated visitors cannot read or change records under the supplied row-level security policies.
+## Included records
 
-## Data handled
+- Student enrollment details
+- Subjects, class rates, and student fees
+- Daily attendance
+- Assessment results and teacher notes
+- In-app announcements for families
+- Monthly fee status (staff can mark paid or unpaid)
+- Fee payment history
+- Parent/guardian access to linked children's records
 
-- Student details and subject enrollments
-- Subject/class monthly fee rates
-- Daily present/absent attendance
-- Monthly fee payment records
-
-Student/parent accounts, grades, announcements, and online payments are not included in this version.
+Announcements are in-app only; email, SMS, and push delivery are not included. Online payment collection is not included; staff record real payments separately and can manually set a monthly paid/unpaid status.
