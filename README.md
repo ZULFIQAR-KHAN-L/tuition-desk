@@ -1,38 +1,68 @@
 # Tuition Desk
 
-A lightweight student enrollment, attendance, and monthly-fees dashboard using Supabase. It is a static website: no Node.js build step is required.
+Tuition Desk is a staff-only website for one tuition centre. Staff can enroll students, set subjects and monthly rates, record attendance, and track fee payments. It uses Supabase to save records online so authorized staff can access them from different devices.
 
-## Connect Supabase
+It does not currently have student/parent logins, grades, or online payment processing.
 
-1. In Supabase, open **Project Settings → API Keys** (or **API**, depending on the dashboard layout).
-2. Copy the **Project URL** and the **publishable key** (or the legacy `anon` key).
-3. Open Tuition Desk, paste those values into the connection form, and sign in with the staff user you created.
-4. The signed-in account must have a row in `public.staff`. The Supabase policies control access to student data.
+## Set up Supabase
 
-The browser app stores these public connection settings in that browser's local storage. **Never use a Supabase `secret` or `service_role` key in this app or in GitHub.**
+### 1. Create the database tables
 
-Use the lamp-shaped **Appearance** control to switch between Warm light, Midnight amber, and Electric blue. The selected theme is saved in the current browser.
+1. Sign in to your Supabase account and open the project for this tuition centre.
+2. In the project, open **SQL Editor** and choose **New query**.
+3. Open `supabase-schema.sql` from this folder, copy all its contents into the SQL Editor, and click **Run**.
+4. The script creates any missing tables and replaces row-level security policies on these seven app tables with staff-only policies. It does not delete table rows. If Supabase reports an error, stop and resolve it before allowing new registrations.
+
+### 2. Make sure your administrator account is approved
+
+1. In Supabase, open **Authentication → Users** and find the account you will use as centre administrator. Create it there if needed.
+2. Copy that user's **UID**.
+3. Open **SQL Editor → New query** and run this, replacing the example text with the copied UID:
+
+   ```sql
+   insert into public.staff (user_id)
+   values ('PASTE-THE-AUTH-USER-UID-HERE')
+   on conflict (user_id) do nothing;
+   ```
+
+Every user in `public.staff` can access all records for this centre. Only approve trusted staff.
+
+### 3. Allow website registration
+
+1. In Supabase, make sure the **Email** sign-in provider is enabled and new user sign-ups are allowed.
+2. If email confirmation is enabled, set your deployed website address as the Supabase **Site URL** and add it to **Redirect URLs** under Authentication URL settings.
+3. Open the website. New staff can choose **Create an account** and register with email and password.
+4. To approve a new account, find its user in **Authentication → Users**, copy its UID, and add it to `public.staff` using the SQL above.
+5. After approval (and email confirmation, if enabled), the staff member can sign in. The website blocks access until the UID is added to `public.staff`.
+
+The Project URL and Supabase **publishable** key are configured in `app.js`, so users only see the email/password form. A publishable key is intended for browser use; database access must be protected by the row-level security policies in the schema. Never put a Supabase `secret` or `service_role` key in this website.
 
 ## Run locally
 
-Double-click `start-local.bat`, or run this from the project folder:
+Double-click `start-local.bat`, or run this in PowerShell from the project folder:
 
 ```powershell
 python -m http.server 8000
 ```
 
-Then open `http://localhost:8000`. Stop the local server with Ctrl+C.
+Open `http://localhost:8000`. Keep the server running while using the site. Stop it with Ctrl+C.
 
-## Publish with GitHub Pages
+## Publish the website
 
-Push this folder to a GitHub repository, then in GitHub open **Settings → Pages**, choose **Deploy from a branch**, select the `main` branch and `/ (root)`, and save. Once published, copy the website URL into Supabase **Authentication → URL Configuration** as the Site URL and add it to the Redirect URLs list.
+You can publish this static website using GitHub Pages:
 
-## Database tables expected
+1. Upload the project files to a GitHub repository.
+2. In GitHub, open **Settings → Pages**, choose **Deploy from a branch**, select the `main` branch and `/ (root)`, then save.
+3. In Supabase, open **Authentication → URL Configuration** and set the deployed website URL as the **Site URL**. Add the same URL under **Redirect URLs**.
+4. Open the published site and sign in or register.
 
-The app uses the schema created in Supabase for `staff`, `students`, `subjects`, `class_subject_fees`, `student_subjects`, `attendance`, and `fee_payments`. All records are accessed after staff sign-in; row-level security should remain enabled.
+The database remains private to signed-in staff. The website itself is public, but unauthenticated visitors cannot read or change records under the supplied row-level security policies.
 
-## Notes
+## Data handled
 
-- Monetary amounts currently display as localized numbers without a currency symbol. Tell us your preferred currency code (for example `INR`, `LKR`, or `PKR`) and we can add it.
-- Attendance is one present/absent mark per student per day, matching the database's unique student/date constraint.
-- Fees are monthly; per-student subject fees can differ from the suggested grade/subject rate.
+- Student details and subject enrollments
+- Subject/class monthly fee rates
+- Daily present/absent attendance
+- Monthly fee payment records
+
+Student/parent accounts, grades, announcements, and online payments are not included in this version.

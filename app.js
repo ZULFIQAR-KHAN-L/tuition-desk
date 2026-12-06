@@ -1,7 +1,10 @@
 (() => {
   const app = document.querySelector("#app");
   const toastRegion = document.querySelector("#toast-region");
-  const configKey = "tuition-desk.supabase-config";
+  const supabaseConfig = {
+    url: "https://ameavqpzpqvowypadzuw.supabase.co",
+    key: "sb_publishable_TNhZ_7EC0d5hZ6nJ2DEGDQ_qRGZdaHA",
+  };
   const appearanceKey = "tuition-desk.appearance";
   const navItems = [
     { id: "dashboard", label: "Dashboard", icon: "◫" },
@@ -60,31 +63,9 @@
     showToast(`${prefix}: ${message}`, "error");
   }
 
-  function readConfig() {
-    try {
-      return JSON.parse(localStorage.getItem(configKey) || "null");
-    } catch (error) {
-      showError(error, "Could not read saved Supabase settings");
-      return null;
-    }
-  }
-
-  function saveConfig(url, key) {
-    const cleanUrl = url.trim().replace(/\/+$/, "");
-    const cleanKey = key.trim();
-    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(cleanUrl)) {
-      throw new Error("Enter the Project URL shown in Supabase API settings.");
-    }
-    if (!cleanKey || /service_role|secret/i.test(cleanKey)) {
-      throw new Error("Use the publishable/anon key, never a secret or service_role key.");
-    }
-    localStorage.setItem(configKey, JSON.stringify({ url: cleanUrl, key: cleanKey }));
-    return { url: cleanUrl, key: cleanKey };
-  }
-
-  function configureClient(config) {
+  function configureClient() {
     if (!window.supabase?.createClient) throw new Error("Supabase JS did not load. Check your internet connection and reload.");
-    supabaseClient = window.supabase.createClient(config.url, config.key, {
+    supabaseClient = window.supabase.createClient(supabaseConfig.url, supabaseConfig.key, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
     });
   }
@@ -176,7 +157,8 @@
     if (event.key === "Escape") closeThemeMenus();
   });
 
-  function renderWelcome() {
+  function renderWelcome(mode = "login", notice = "") {
+    const signingUp = mode === "signup";
     app.innerHTML = `
       <div class="login-wrap">
         <aside class="welcome-panel">
@@ -190,62 +172,21 @@
         </aside>
         <section class="login-panel">
           ${themeControl()}
-          <form id="login-form" class="form-card">
-            <h2>Welcome back</h2>
-            <p class="intro">Sign in with the staff account you created in Supabase Authentication.</p>
+          <form id="auth-form" class="form-card">
+            <h2>${signingUp ? "Create your account" : "Welcome back"}</h2>
+            <p class="intro">${signingUp ? "Register with your email and password. The centre administrator must approve your account before you can access records." : "Sign in with your approved staff account."}</p>
             <label class="field"><span>Email address</span><input name="email" type="email" autocomplete="username" required></label>
-            <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
-            <button class="btn btn-block" type="submit">Sign in</button>
-            <p class="connection-note">Only accounts added to your Supabase <code>staff</code> table can read centre records.</p>
-            <button class="btn ghost" type="button" data-action="edit-connection">Change database connection</button>
+            <label class="field"><span>Password</span><input name="password" type="password" autocomplete="${signingUp ? "new-password" : "current-password"}" required></label>
+            <button class="btn btn-block" type="submit">${signingUp ? "Create account" : "Sign in"}</button>
+            <p class="connection-note">${signingUp ? "You may need to confirm your email. After that, ask the centre administrator to approve your account." : "Only accounts approved by the centre administrator can access student and fee records."}</p>
+            ${notice ? `<p class="connection-note" role="status">${escapeHtml(notice)}</p>` : ""}
+            <button class="btn ghost" type="button" data-action="switch-auth" data-mode="${signingUp ? "login" : "signup"}">${signingUp ? "Back to sign in" : "Create an account"}</button>
           </form>
         </section>
       </div>`;
-    document.querySelector("#login-form").addEventListener("submit", login);
-    document.querySelector("[data-action='edit-connection']").addEventListener("click", renderSetup);
-  }
-
-  function renderSetup() {
-    const config = readConfig();
-    app.innerHTML = `
-      <div class="setup-wrap">
-        <aside class="welcome-panel">
-          ${floatingDecor()}
-          <div class="brand"><span class="brand-mark">T</span><span>Tuition Desk</span></div>
-          <div class="welcome-copy">
-            <h1>Connect your centre.</h1>
-            <p>Use your Supabase project's public API details. Student data stays protected by your database's staff-only policies.</p>
-          </div>
-          <div class="welcome-foot">Never enter a secret or service_role key here.</div>
-        </aside>
-        <section class="login-panel">
-          ${themeControl()}
-          <form id="config-form" class="form-card">
-            <h2>Database connection</h2>
-            <p class="intro">Find these in Supabase under Project Settings → API Keys (or API).</p>
-            <label class="field"><span>Project URL</span><input name="url" type="url" placeholder="https://your-project.supabase.co" required value="${escapeHtml(config?.url || "")}"><small>Copy the Project URL from your Supabase API settings.</small></label>
-            <label class="field"><span>Publishable key (or legacy anon key)</span><textarea name="key" autocomplete="off" placeholder="sb_publishable_..." required>${escapeHtml(config?.key || "")}</textarea><small>This key is designed for browser use. Do not use a secret or service_role key.</small></label>
-            <button class="btn btn-block" type="submit">Save connection</button>
-            <button class="btn ghost" type="button" data-action="clear-connection">Clear saved connection</button>
-            <p class="connection-note">Connection details are stored in this browser only. You can update or clear them here.</p>
-          </form>
-        </section>
-      </div>`;
-    document.querySelector("#config-form").addEventListener("submit", (event) => {
-      event.preventDefault();
-      const form = new FormData(event.currentTarget);
-      try {
-        const saved = saveConfig(String(form.get("url") || ""), String(form.get("key") || ""));
-        configureClient(saved);
-        boot();
-      } catch (error) {
-        showError(error, "Could not save connection");
-      }
-    });
-    document.querySelector("[data-action='clear-connection']").addEventListener("click", () => {
-      localStorage.removeItem(configKey);
-      renderSetup();
-      showToast("Saved connection details cleared.");
+    document.querySelector("#auth-form").addEventListener("submit", signingUp ? register : login);
+    document.querySelector("[data-action='switch-auth']").addEventListener("click", (event) => {
+      renderWelcome(event.currentTarget.dataset.mode);
     });
   }
 
@@ -254,23 +195,52 @@
     if (busy) return;
     const values = new FormData(event.currentTarget);
     setBusy(true);
-    const { error } = await supabaseClient.auth.signInWithPassword({
-      email: String(values.get("email") || "").trim(),
-      password: String(values.get("password") || ""),
-    });
-    setBusy(false);
-    if (error) showError(error, "Sign-in failed");
-    else await boot();
+    try {
+      const { error } = await supabaseClient.auth.signInWithPassword({
+        email: String(values.get("email") || "").trim(),
+        password: String(values.get("password") || ""),
+      });
+      if (error) showError(error, "Sign-in failed");
+      else await boot();
+    } catch (error) {
+      showError(error, "Sign-in failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function register(event) {
+    event.preventDefault();
+    if (busy) return;
+    const values = new FormData(event.currentTarget);
+    setBusy(true);
+    try {
+      const { data, error } = await supabaseClient.auth.signUp({
+        email: String(values.get("email") || "").trim(),
+        password: String(values.get("password") || ""),
+      });
+      if (error) {
+        showError(error, "Registration failed");
+        return;
+      }
+      if (data.session) {
+        const { error: signOutError } = await supabaseClient.auth.signOut();
+        if (signOutError) {
+          showError(signOutError, "Account created, but sign-out failed");
+          return;
+        }
+      }
+      renderWelcome("login", "Account created. Confirm your email if asked, then wait for the centre administrator to approve your access.");
+    } catch (error) {
+      showError(error, "Registration failed");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function boot() {
-    const config = readConfig();
-    if (!config) {
-      renderSetup();
-      return;
-    }
     try {
-      configureClient(config);
+      configureClient();
       const { data: { session }, error } = await supabaseClient.auth.getSession();
       if (error) throw error;
       if (!session) {
@@ -291,9 +261,8 @@
       renderShell();
       await loadPage();
     } catch (error) {
-      app.innerHTML = `<section class="login-panel"><div class="form-card"><h2>Could not connect</h2><p class="intro">${escapeHtml(error.message || error)}</p><button class="btn" data-action="retry">Try again</button> <button class="btn secondary" data-action="edit">Connection settings</button></div></section>`;
+      app.innerHTML = `<section class="login-panel"><div class="form-card"><h2>Could not connect</h2><p class="intro">${escapeHtml(error.message || error)}</p><button class="btn" data-action="retry">Try again</button></div></section>`;
       document.querySelector("[data-action='retry']").addEventListener("click", boot);
-      document.querySelector("[data-action='edit']").addEventListener("click", renderSetup);
     }
   }
 
